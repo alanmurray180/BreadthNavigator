@@ -49,18 +49,18 @@ pairs:
   # The SPDRs apply single-stock caps, so the cap leg is modified cap-weight; in the most
   # concentrated sectors (Technology, Communication Services, Consumer Discretionary) the
   # spread therefore understates pure concentration. Invesco legs: 0.40% TER vs SPDR 0.08%.
-  - {id: sec_tech, name: Technology, cap: XLK, equal: RSPT, group: S&P 500 sectors, optional: true,
+  - {id: sec_tech, short: Tech, name: Technology, cap: XLK, equal: RSPT, group: S&P 500 sectors, optional: true,
      notes: "XLK caps its largest holdings, so the cap leg understates mega-cap concentration."}
-  - {id: sec_fin, name: Financials, cap: XLF, equal: RSPF, group: S&P 500 sectors, optional: true}
-  - {id: sec_hc, name: Health Care, cap: XLV, equal: RSPH, group: S&P 500 sectors, optional: true}
-  - {id: sec_disc, name: Consumer Discretionary, cap: XLY, equal: RSPD, group: S&P 500 sectors, optional: true,
+  - {id: sec_fin, short: Financials, name: Financials, cap: XLF, equal: RSPF, group: S&P 500 sectors, optional: true}
+  - {id: sec_hc, short: Health, name: Health Care, cap: XLV, equal: RSPH, group: S&P 500 sectors, optional: true}
+  - {id: sec_disc, short: Discretionary, name: Consumer Discretionary, cap: XLY, equal: RSPD, group: S&P 500 sectors, optional: true,
      notes: "XLY caps its largest holdings (Amazon, Tesla), so the cap leg understates concentration."}
-  - {id: sec_comm, name: Communication Services, cap: XLC, equal: RSPC, group: S&P 500 sectors, optional: true,
+  - {id: sec_comm, short: Comm Svcs, name: Communication Services, cap: XLC, equal: RSPC, group: S&P 500 sectors, optional: true,
      notes: "XLC caps its largest holdings (Meta, Alphabet). RSPC is small and trades thinly intraday."}
-  - {id: sec_ind, name: Industrials, cap: XLI, equal: RSPN, group: S&P 500 sectors, optional: true}
-  - {id: sec_stap, name: Consumer Staples, cap: XLP, equal: RSPS, group: S&P 500 sectors, optional: true}
-  - {id: sec_en, name: Energy, cap: XLE, equal: RSPG, group: S&P 500 sectors, optional: true}
-  - {id: sec_util, name: Utilities, cap: XLU, equal: RSPU, group: S&P 500 sectors, optional: true}
-  - {id: sec_re, name: Real Estate, cap: XLRE, equal: RSPR, group: S&P 500 sectors, optional: true,
+  - {id: sec_ind, short: Industrials, name: Industrials, cap: XLI, equal: RSPN, group: S&P 500 sectors, optional: true}
+  - {id: sec_stap, short: Staples, name: Consumer Staples, cap: XLP, equal: RSPS, group: S&P 500 sectors, optional: true}
+  - {id: sec_en, short: Energy, name: Energy, cap: XLE, equal: RSPG, group: S&P 500 sectors, optional: true}
+  - {id: sec_util, short: Utilities, name: Utilities, cap: XLU, equal: RSPU, group: S&P 500 sectors, optional: true}
+  - {id: sec_re, short: Real Estate, name: Real Estate, cap: XLRE, equal: RSPR, group: S&P 500 sectors, optional: true,
      notes: "RSPR is small and trades thinly intraday."}
-  - {id: sec_mat, name: Materials, cap: XLB, equal: RSPM, group: S&P 500 sectors, optional: true}
+  - {id: sec_mat, short: Materials, name: Materials, cap: XLB, equal: RSPM, group: S&P 500 sectors, optional: true}

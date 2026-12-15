@@ -114,6 +114,20 @@ const BN = (() => {
     return out;
   }
 
+  /**
+   * Standard deviation (ddof 1) of the k-session return spread, cap − equal, over all
+   * overlapping windows in the history: the "normal" size of a k-session move.
+   */
+  function spreadSigma(p, k) {
+    const v = [];
+    for (let i = k; i < p.dates.length; i++) {
+      v.push((p.cap[i] / p.cap[i - k] - 1) - (p.equal[i] / p.equal[i - k] - 1));
+    }
+    if (v.length < 30) return NaN;
+    const m = v.reduce((a, b) => a + b, 0) / v.length;
+    return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1));
+  }
+
   /** z of the last value vs the trailing `lookback` window (pandas rolling, ddof=1). */
   function lastZscore(values, lookback) {
     const win = values.slice(Math.max(0, values.length - lookback)).filter((v) => Number.isFinite(v));
@@ -211,7 +225,7 @@ const BN = (() => {
   }
 
   return { PERIODS, subMonths, subDays, pairPrices, periodReturns, rebased, relativeRatio,
-           rollingSpread, dayScores, lastZscore, percentileRank, withLive, priorClose, intradaySpread, snapshot };
+           rollingSpread, dayScores, spreadSigma, baseIndex, lastZscore, percentileRank, withLive, priorClose, intradaySpread, snapshot };
 })();
 
 if (typeof module !== "undefined") module.exports = BN;

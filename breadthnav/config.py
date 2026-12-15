@@ -20,6 +20,7 @@ class Pair:
     optional: bool = False  # a missing optional pair warns instead of failing the build
     duplicate_of: str = ""  # same index as another pair; left out of cross-index counts
     group: str = "Indices"  # section on the page; the commentary compares like with like
+    short: str = ""         # compact label for narrow layouts (heatmap); defaults to name
 
     @property
     def symbols(self) -> list[str]:

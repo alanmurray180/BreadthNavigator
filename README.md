@@ -52,6 +52,12 @@ in it is a figure on the page. Two lanes:
   21-day spread; the return from holding cap- rather than equal-weight over 1M / YTD / 1Y.
 
 Pairs with `duplicate_of` (the index-level Nasdaq pair) are left out of cross-index counts.
+
+Below the two lanes, a **sector heatmap** shows the cap − equal spread for the S&P 500 and each
+sector over the session (bp), 1W, 1M, 3M, YTD and 1Y (pp). Blue = cap-weight ahead
+(concentration), orange = equal-weight ahead (breadth). Shade = how unusual the gap is: the
+spread divided by that sector's normal (σ) spread over the same number of sessions, with
+steps at 0.5σ, 1.5σ and 2.5σ (`HEAT_STEPS` in `site/commentary.js`). Rows open the detail view.
 Thresholds are constants at the top of the file. Tests: `tests/js/commentary.test.mjs`.
 
 ## Run locally

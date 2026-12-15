@@ -300,7 +300,53 @@ const BNC = (() => {
     return out;
   }
 
-  return { compose, analysePair, dailySpreads, zVsPrior, largestSince, ratioTrend, regime, FLAT_BP };
+  // ---- sector heatmap ----
+  const HEAT_COLS = [
+    { key: "today", k: 1 }, { key: "1W", k: 5 }, { key: "1M", k: 21 },
+    { key: "3M", k: 63 }, { key: "YTD", k: null }, { key: "1Y", k: 252 },
+  ];
+  /** |z| thresholds for the three shades either side of neutral. */
+  const HEAT_STEPS = [0.5, 1.5, 2.5];
+
+  /**
+   * Rows: the S&P 500 (reference) then each pair in the "S&P 500 sectors" group.
+   * Cells: the spread (cap − equal) over each horizon, the same figures as the table,
+   * with z = spread / that pair's normal (σ) spread over the same number of sessions.
+   * Colour encodes |z| (how unusual), the text gives the size.
+   */
+  function sectorHeat({ hist, pairs, quotes, nowEpoch }) {
+    const ref = pairs.find((p) => p.id === "spx500");
+    const secs = pairs.filter((p) => p.group === "S&P 500 sectors");
+    if (!secs.length) return null;
+    let session = null;
+    const rows = (ref ? [ref] : []).concat(secs).map((pair) => {
+      const p = B.withLive(B.pairPrices(hist, pair), pair, quotes);
+      const n = p.dates.length;
+      if (n < 30) return null;
+      const pr = B.periodReturns(p);
+      const intra = B.intradaySpread(hist, pair, quotes);
+      const k = intra.t.length - 1;
+      if (k >= 0 && (!session || intra.session > session)) session = intra.session;
+      const cells = HEAT_COLS.map((c) => {
+        let v, kk = c.k;
+        if (c.key === "today") v = k >= 0 ? intra.spread[k] : pr["1D"].spread;
+        else v = pr[c.key].spread;
+        if (c.key === "YTD") { const b = B.baseIndex(p, "YTD"); kk = b >= 0 ? n - 1 - b : null; }
+        const sd = kk ? B.spreadSigma(p, kk) : NaN;
+        const z = fin(v) && fin(sd) && sd > 0 ? v / sd : NaN;
+        const step = fin(z) ? HEAT_STEPS.filter((t) => Math.abs(z) >= t).length : 0;
+        return { key: c.key, value: v, z, shade: step === 0 ? 0 : Math.sign(z) * step };
+      });
+      return { id: pair.id, name: pair.name, short: pair.short || pair.name, ref: pair === ref, cells };
+    }).filter(Boolean);
+    const todayLabel = !session ? "1D" : session === nyDate(nowEpoch) ? "Today" : dLabel(session).replace(/ \d{4}$/, "");
+    return {
+      cols: HEAT_COLS.map((c) => ({ key: c.key, label: c.key === "today" ? todayLabel : c.key, unit: c.key === "today" ? "bp" : "pp" })),
+      rows, steps: HEAT_STEPS,
+    };
+  }
+
+  return { compose, analysePair, sectorHeat, HEAT_STEPS, dailySpreads, zVsPrior, largestSince, ratioTrend, regime, FLAT_BP };
 })();
 
 if (typeof module !== "undefined") module.exports = BNC;

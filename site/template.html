@@ -12,6 +12,7 @@
   --grid:#e1e0d9; --axis:#c3c2b7; --border:rgba(11,11,11,.10);
   --cap:#2a78d6; --equal:#eb6834; --spread:#6250d6;
   --good:#008300; --warn:#c98500;
+  --heat-n:#f0efec; --heat-c1:#dbe9fb; --heat-c2:#b7d3f6; --heat-c3:#86b6ef; --heat-b1:#fbe3d6; --heat-b2:#f6c3a6; --heat-b3:#ef9e74;
   --shadow:0 1px 2px rgba(11,11,11,.05), 0 8px 24px rgba(11,11,11,.05);
 }
 @media (prefers-color-scheme: dark){
@@ -22,6 +23,7 @@
     --grid:#2c2c2a; --axis:#383835; --border:rgba(255,255,255,.10);
     --cap:#3987e5; --equal:#d95926; --spread:#9085e9;
     --good:#2fa82f; --warn:#e0a020;
+  --heat-n:#2c2c2a; --heat-c1:#1d3550; --heat-c2:#1f4a80; --heat-c3:#2a65b0; --heat-b1:#4a2618; --heat-b2:#6e3418; --heat-b3:#94461f;
     --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
   }
 }
@@ -32,6 +34,7 @@
   --grid:#2c2c2a; --axis:#383835; --border:rgba(255,255,255,.10);
   --cap:#3987e5; --equal:#d95926; --spread:#9085e9;
   --good:#2fa82f; --warn:#e0a020;
+  --heat-n:#2c2c2a; --heat-c1:#1d3550; --heat-c2:#1f4a80; --heat-c3:#2a65b0; --heat-b1:#4a2618; --heat-b2:#6e3418; --heat-b3:#94461f;
   --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
 }
 *{box-sizing:border-box}
@@ -95,6 +98,24 @@ tbody tr.grp:first-child td{padding-top:7px}
 .read ul{margin:0;padding-left:18px;color:var(--ink);line-height:1.55}
 .read li{margin:0 0 6px}
 .read .lanes{gap:20px}
+.heatwrap{margin-top:16px;padding-top:14px;border-top:1px solid var(--grid)}
+.heatwrap h3{margin-bottom:2px}
+.heatwrap .cap{color:var(--muted);font-size:12px;margin:0 0 8px}
+table.heat{width:auto;min-width:100%;border-collapse:separate;border-spacing:2px;font-size:12.5px}
+table.heat th{padding:4px 6px;text-align:center;border:0}
+table.heat th:first-child,table.heat td:first-child{width:1%;white-space:nowrap;text-align:left;position:sticky;left:0;background:var(--surface-1);z-index:1;padding-right:10px;color:var(--ink)}
+table.heat td{padding:6px 8px;text-align:center;border:0;border-radius:4px;color:var(--ink);min-width:58px}
+table.heat tr.ref td:first-child{font-weight:600}
+table.heat tr.ref td{border-bottom:2px solid var(--surface-1)}
+table.heat tbody tr{cursor:pointer}
+table.heat tbody tr:hover td:first-child{text-decoration:underline}
+.h0{background:var(--heat-n)} .hp1{background:var(--heat-c1)} .hp2{background:var(--heat-c2)} .hp3{background:var(--heat-c3)}
+.hn1{background:var(--heat-b1)} .hn2{background:var(--heat-b2)} .hn3{background:var(--heat-b3)}
+.heatkey{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:12px;color:var(--ink-2);margin-top:8px}
+.heatkey .sw{display:inline-flex;gap:2px}
+.heatkey .sw i{width:18px;height:12px;border-radius:2px;display:inline-block}
+.heat .nm-short{display:none}
+@media (max-width:640px){.heat .nm-long{display:none}.heat .nm-short{display:inline}}
 </style>
 </head>
 <body>
@@ -115,6 +136,12 @@ tbody tr.grp:first-child td{padding-top:7px}
     <div class="grid2 lanes">
       <div><h3>Session</h3><ul id="read-today"></ul></div>
       <div><h3>Longer term</h3><ul id="read-longer"></ul></div>
+    </div>
+    <div class="heatwrap hidden" id="heatwrap">
+      <h3>Sector spreads, cap − equal</h3>
+      <p class="cap">Blue: cap-weight ahead (concentration). Orange: equal-weight ahead (breadth). Shade: how unusual the move is for that sector over that horizon. Select a row for detail.</p>
+      <div class="scroll"><table class="heat" id="heat"></table></div>
+      <div class="heatkey" id="heatkey"></div>
     </div>
     <p class="note" id="read-notes"></p>
     <p class="note">Written by rule from the figures below and updated with each live poll. Descriptive, not a recommendation.</p>
@@ -478,7 +505,38 @@ function renderRead() {
   document.getElementById("read-today").innerHTML = li(r.today);
   document.getElementById("read-longer").innerHTML = li(r.longer);
   document.getElementById("read-notes").textContent = r.notes.join(" ");
+  renderHeat();
   document.getElementById("read-when").textContent = state.liveSrc === "worker" ? "· live" : "· from the build snapshot";
+}
+
+function renderHeat() {
+  const hm = BNC.sectorHeat({ hist: H, pairs: DATA.pairs, quotes: quotes(), nowEpoch: Date.now() / 1000 });
+  const wrap = document.getElementById("heatwrap");
+  if (!hm || !hm.rows.length) { wrap.classList.add("hidden"); return; }
+  wrap.classList.remove("hidden");
+  const fmtCell = (c, unit) => {                // sign only when the rounded figure is non-zero
+    if (!fin(c.value)) return "–";
+    const r = unit === "bp" ? Math.round(c.value * 1e4) : Math.round(c.value * 1000) / 10;
+    return (r > 0 ? "+" : r < 0 ? "−" : "") + (unit === "bp" ? Math.abs(r) : Math.abs(r).toFixed(1));
+  };
+  const cls = (sh) => sh === 0 ? "h0" : (sh > 0 ? "hp" : "hn") + Math.abs(sh);
+  const what = (sh) => sh === 0 ? "a normal-sized gap" : `${["", "a sizeable", "an unusually large", "an exceptional"][Math.abs(sh)]} lead for ${sh > 0 ? "cap-weight (concentration)" : "equal-weight (breadth)"}`;
+  let h = `<thead><tr><th></th>${hm.cols.map((c) => `<th>${esc(c.label)}<br><span style="font-weight:400">${c.unit}</span></th>`).join("")}</tr></thead><tbody>`;
+  for (const r of hm.rows) {
+    h += `<tr class="${r.ref ? "ref" : ""}${r.id === state.pair ? " sel" : ""}" data-id="${esc(r.id)}"><td><span class="nm-long">${esc(r.name)}</span><span class="nm-short">${esc(r.short)}</span></td>` +
+      r.cells.map((c, j) => `<td class="${cls(c.shade)}" title="${esc(r.name)}, ${esc(hm.cols[j].label)}: ${pct(c.value)}${fin(c.z) ? ` (${(Math.floor(Math.abs(c.z) * 10) / 10).toFixed(1)}σ, ${what(c.shade)})` : ""}">${fmtCell(c, hm.cols[j].unit)}</td>`).join("") + "</tr>";
+  }
+  const t = document.getElementById("heat");
+  t.innerHTML = h + "</tbody>";
+  t.querySelectorAll("tbody tr").forEach((tr) => tr.onclick = () => {
+    state.pair = tr.dataset.id; renderAll();
+    document.getElementById("kpis").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  const sw = (xs) => `<span class="sw">${xs.map((x) => `<i class="${x}"></i>`).join("")}</span>`;
+  const st = hm.steps;
+  document.getElementById("heatkey").innerHTML =
+    `<span>Breadth</span>${sw(["hn3", "hn2", "hn1", "h0", "hp1", "hp2", "hp3"])}<span>Concentration</span>` +
+    `<span style="color:var(--muted)">shades at ${st.map((x) => x + "σ").join(", ")} of that sector's normal spread over the same number of sessions</span>`;
 }
 
 function renderAll() {
