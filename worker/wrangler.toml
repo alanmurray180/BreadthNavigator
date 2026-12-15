@@ -14,9 +14,9 @@ GITHUB_OWNER = "alanmurray180"
 GITHUB_REPO = "BreadthNavigator"
 WORKFLOW_FILE = "pages.yml"
 GIT_REF = "main"
-# Allow-list for GET /live. tests/test_site.py fails if config/pairs.yaml uses a
+# Allow-list for GET /live (served in batches of up to 16, see src/index.js). tests/test_site.py fails if config/pairs.yaml uses a
 # symbol that is not here, so the page can never ask for something the Worker refuses.
-SYMBOLS = "QQQM,QQQE,QQQ,QQEW,SPY,RSP,DIA,EDOW,IWB,EQAL,^NDX,^NDXE"
+SYMBOLS = "QQQM,QQQE,QQQ,QQEW,SPY,RSP,DIA,EDOW,IWB,EQAL,^NDX,^NDXE,XLK,RSPT,XLF,RSPF,XLV,RSPH,XLY,RSPD,XLC,RSPC,XLI,RSPN,XLP,RSPS,XLE,RSPG,XLU,RSPU,XLRE,RSPR,XLB,RSPM"
 
 # Branch previews must never dispatch a real build.
 [previews.vars]
@@ -24,7 +24,7 @@ GITHUB_OWNER = "alanmurray180"
 GITHUB_REPO = "BreadthNavigator"
 WORKFLOW_FILE = "preview-cannot-dispatch.yml"
 GIT_REF = "main"
-SYMBOLS = "QQQM,QQQE,QQQ,QQEW,SPY,RSP,DIA,EDOW,IWB,EQAL,^NDX,^NDXE"
+SYMBOLS = "QQQM,QQQE,QQQ,QQEW,SPY,RSP,DIA,EDOW,IWB,EQAL,^NDX,^NDXE,XLK,RSPT,XLF,RSPF,XLV,RSPH,XLY,RSPD,XLC,RSPC,XLI,RSPN,XLP,RSPS,XLE,RSPG,XLU,RSPU,XLRE,RSPR,XLB,RSPM"
 
 # Secrets (never in the repo):
 #   wrangler secret put GITHUB_TOKEN   fine-grained PAT, this repo only, Actions: read+write
