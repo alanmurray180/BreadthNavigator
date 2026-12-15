@@ -2,8 +2,9 @@
 
 Two jobs, same pattern as BondDashboard's Worker:
 
-1. **`GET /live`**: live 1-minute bars (Yahoo chart endpoint, keyless) for the symbols in
-   `SYMBOLS` (`wrangler.toml`). The Pages site polls it every 60s while the tab is visible
+1. **`GET /live?s=SYM1,SYM2,…`**: live 1-minute bars (Yahoo chart endpoint, keyless) for up to
+   16 of the symbols in `SYMBOLS` (`wrangler.toml`) per call. The page asks in fixed batches so
+   each call stays inside the free plan's 50 outbound requests and 10 ms of CPU. The Pages site polls it every 60s while the tab is visible
    and the US market is open, and recomputes every spread in the browser. Open CORS, no key;
    only the allow-listed symbols are ever fetched, so it is not an open proxy. The payload is
    held for 30s, so any number of open tabs costs Yahoo a few requests a minute. 12 symbols ×

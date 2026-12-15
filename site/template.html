@@ -85,6 +85,9 @@ svg text{fill:var(--muted);font-size:11px;font-family:inherit}
 .note{color:var(--muted);font-size:12px;margin:10px 0 0}
 footer{color:var(--muted);font-size:12px;margin-top:20px;line-height:1.7}
 .hidden{display:none}
+.chipgroups{display:grid;gap:8px}
+tr.grp td{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding-top:14px;background:transparent;border-bottom:1px solid var(--grid)}
+tbody tr.grp:first-child td{padding-top:7px}
 .read{border-left:3px solid var(--spread)}
 .read .kicker{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 6px}
 .read .headline{font-size:16px;font-weight:600;line-height:1.45;margin:0 0 12px;max-width:80ch}
@@ -118,13 +121,13 @@ footer{color:var(--muted);font-size:12px;margin-top:20px;line-height:1.7}
   </section>
 
   <section class="card">
-    <h2>All indices</h2>
+    <h2>Indices and sectors</h2>
     <div class="scroll"><table id="overview"></table></div>
     <p class="note" id="ovnote"></p>
   </section>
 
   <section class="card">
-    <div class="chips" id="pairchips"><span class="flabel">Index</span></div>
+    <div class="chipgroups" id="pairchips"></div>
     <div class="kpis" id="kpis"></div>
     <p class="note" id="pairnote"></p>
   </section>
@@ -368,8 +371,10 @@ function renderStatus() {
 function renderOverview() {
   const rows = DATA.pairs.map((p) => ({ p, s: BN.snapshot(H, p, quotes(), S.rolling_window, S.zscore_lookback) }));
   const w = S.rolling_window;
-  let h = `<thead><tr><th>Index</th><th>Today cap</th><th>Today equal</th><th>Today spread</th><th>1M spread</th><th>YTD spread</th><th>1Y spread</th><th>${w}d spread</th><th title="${w}-day spread vs trailing ${S.zscore_lookback}-day distribution">Z-score</th><th title="Cap/equal ratio vs its own history (100 = most concentrated)">Ratio pctile</th></tr></thead><tbody>`;
+  let h = `<thead><tr><th>Index / sector</th><th>Today cap</th><th>Today equal</th><th>Today spread</th><th>1M spread</th><th>YTD spread</th><th>1Y spread</th><th>${w}d spread</th><th title="${w}-day spread vs trailing ${S.zscore_lookback}-day distribution">Z-score</th><th title="Cap/equal ratio vs its own history (100 = most concentrated)">Ratio pctile</th></tr></thead><tbody>`;
+  let group = null;
   for (const { p, s } of rows) {
+    if (p.group !== group) { group = p.group; h += `<tr class="grp"><td colspan="10">${esc(group || "Indices")}</td></tr>`; }
     h += `<tr class="pick${p.id === state.pair ? " sel" : ""}" data-id="${esc(p.id)}"><td>${esc(p.name)}<span class="legs">${esc(p.cap)}/${esc(p.equal)}</span></td>` +
       `<td>${pct(s.today_cap)}</td><td>${pct(s.today_equal)}</td><td><b>${bp(s.today_spread)}</b></td>` +
       `<td>${pct(s.spread_1M)}</td><td>${pct(s.spread_YTD)}</td><td>${pct(s.spread_1Y)}</td><td>${pct(s.roll)}</td>` +
@@ -383,7 +388,9 @@ function renderOverview() {
 
 function renderChips() {
   const pc = document.getElementById("pairchips");
-  pc.innerHTML = `<span class="flabel">Index</span>` + DATA.pairs.map((p) => `<button class="chip" type="button" data-id="${esc(p.id)}" aria-pressed="${p.id === state.pair}">${esc(p.name)}</button>`).join("");
+  const groups = [...new Set(DATA.pairs.map((p) => p.group || "Indices"))];
+  pc.innerHTML = groups.map((g) => `<div class="chips"><span class="flabel">${esc(g)}</span>` +
+    DATA.pairs.filter((p) => (p.group || "Indices") === g).map((p) => `<button class="chip" type="button" data-id="${esc(p.id)}" aria-pressed="${p.id === state.pair}">${esc(p.name)}</button>`).join("") + `</div>`).join("");
   pc.querySelectorAll("button").forEach((b) => b.onclick = () => { state.pair = b.dataset.id; renderAll(); });
   const lc = document.getElementById("lbchips");
   lc.innerHTML = `<span class="flabel">History</span>` + Object.keys(LOOKBACKS).map((k) => `<button class="chip" type="button" data-k="${k}" aria-pressed="${k === state.lb}">${k}</button>`).join("");
@@ -480,13 +487,28 @@ function renderAll() {
 }
 
 // ---------- live polling ----------
+// The Worker serves at most 16 symbols per call (Cloudflare free-plan limits), so poll in
+// fixed batches in config order: every viewer asks for the same batches, which share the
+// Worker's cache. A batch that fails is named; the rest still update.
+const LIVE_BATCH = 16;
+const LIVE_SYMBOLS = [...new Set(DATA.pairs.flatMap((p) => [p.cap, p.equal]))];
 async function pollLive() {
   if (!DATA.live_url || document.hidden) return;
   try {
-    const r = await fetch(DATA.live_url, { cache: "no-store" });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const body = await r.json();
-    if (!body.quotes || !Object.keys(body.quotes).length) throw new Error("no quotes");
+    const batches = [];
+    for (let i = 0; i < LIVE_SYMBOLS.length; i += LIVE_BATCH) batches.push(LIVE_SYMBOLS.slice(i, i + LIVE_BATCH));
+    const sep = DATA.live_url.includes("?") ? "&" : "?";
+    const res = await Promise.allSettled(batches.map(async (b) => {
+      const r = await fetch(DATA.live_url + sep + "s=" + b.map(encodeURIComponent).join(","), { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }));
+    const body = { generated: new Date().toISOString(), source: "worker", quotes: {}, errors: [] };
+    res.forEach((x, k) => {
+      if (x.status === "fulfilled") { Object.assign(body.quotes, x.value.quotes || {}); body.errors.push(...(x.value.errors || [])); }
+      else for (const sym of batches[k]) body.errors.push({ symbol: sym, detail: String(x.reason && x.reason.message || x.reason) });
+    });
+    if (!Object.keys(body.quotes).length) throw new Error(res.find((x) => x.status === "rejected")?.reason?.message || "no quotes");
     state.live = body; state.liveSrc = "worker"; state.liveErr = null; state.liveAt = new Date();
   } catch (e) {
     state.liveErr = String(e.message || e);

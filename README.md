@@ -7,6 +7,16 @@ Tracks the return spread between cap-weighted and equal-weighted versions of an 
 Positive = mega-caps leading (narrowing breadth / rising concentration).
 Negative = the average stock leading (broadening).
 
+## S&P 500 sectors
+
+Eleven optional pairs compare each Select Sector SPDR (cap-weighted) with Invesco's S&P 500
+Equal Weight sector ETF (XLK/RSPT, XLF/RSPF, XLV/RSPH, XLY/RSPD, XLC/RSPC, XLI/RSPN,
+XLP/RSPS, XLE/RSPG, XLU/RSPU, XLRE/RSPR, XLB/RSPM). They show where concentration sits
+inside the index. Caveats: the SPDRs cap single-stock weights, so in Technology,
+Communication Services and Consumer Discretionary the spread understates pure
+concentration; RSPC and RSPR trade thinly intraday; Invesco's 0.40% fee vs 0.08% gives the
+cap leg about 32 bp a year. A sector that fails to download is dropped with a warning.
+
 ## Live site (GitHub Pages)
 
 `.github/workflows/pages.yml` builds `dist/index.html` (one self-contained page with the

@@ -100,6 +100,10 @@ def test_shipped_config_loads_and_symbols_dedupe():
     assert "ndx100" in ids and len(ids) == len(set(ids))
     assert cfg.pair("ndx100").symbols == ["QQQM", "QQQE"]
     assert all(p.id != "ndx100_index" for p in cfg.pairs_for("alpaca"))
+    sectors = [p for p in cfg.pairs if p.group == "S&P 500 sectors"]
+    assert len(sectors) == 11 and all(p.optional for p in sectors)
+    assert {p.cap for p in sectors} == {"XLK", "XLF", "XLV", "XLY", "XLC", "XLI", "XLP", "XLE", "XLU", "XLRE", "XLB"}
+    assert all(p.group == "Indices" for p in cfg.pairs if not p.id.startswith("sec_"))
     syms = unique_symbols(list(cfg.pairs))
     assert len(syms) == len(set(syms))
 

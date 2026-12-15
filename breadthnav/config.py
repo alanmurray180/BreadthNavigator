@@ -19,6 +19,7 @@ class Pair:
     providers: tuple[str, ...] = ()  # empty = all providers
     optional: bool = False  # a missing optional pair warns instead of failing the build
     duplicate_of: str = ""  # same index as another pair; left out of cross-index counts
+    group: str = "Indices"  # section on the page; the commentary compares like with like
 
     @property
     def symbols(self) -> list[str]:

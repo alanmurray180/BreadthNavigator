@@ -121,3 +121,19 @@ test("compose: no intraday bars still produces the longer-term lane", () => {
   assert.match(r.longer[0], /^Alpha cap\/equal ratio is /);
   assert.match(r.headline, /^Concentration (is|remains)/);
 });
+
+test("compose: sectors get their own lines and stay out of the index counts", () => {
+  const SEC = ["Tech", "Fin", "Energy"].map((n, k) => ({ id: "s" + k, name: n, cap: n + "C", equal: n + "E", group: "S&P 500 sectors" }));
+  const pairs = PAIRS.concat(SEC);
+  const hist = makeHist(pairs, 700, 5);
+  const quotes = quotesFor(hist, {
+    AC: [0, -0.01], AE: [0, 0], BC: [0, -0.01], BE: [0, 0], XC: [0, 0], XE: [0, 0],
+    TechC: [0, -0.02], TechE: [0, 0], FinC: [0, 0.01], FinE: [0, 0], EnergyC: [0, -0.005], EnergyE: [0, 0],
+  });
+  const r = BNC.compose({ hist, pairs, settings: SETTINGS, quotes, nowEpoch: T0 + 600, marketOpen: true });
+  assert.match(r.today[0], /in all 2 indices/);  // sectors not counted as indices
+  const sec = r.today.find((x) => x.startsWith("Within S&P 500 sectors"));
+  assert.equal(sec, "Within S&P 500 sectors equal-weight led in 2 of 3: breadth strongest in Tech −200 bp, Energy −50 bp; mega-caps furthest ahead in Fin +100 bp.");
+  assert.ok(r.longer.some((x) => /^Within S&P 500 sectors over 1 year, cap-weight has beaten equal-weight in \d of 3\./.test(x)), r.longer.join("|"));
+  assert.match(r.longer[2], /added value in \d of 2 indices/);
+});

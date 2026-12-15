@@ -53,3 +53,39 @@ test("schedule is anchored to New York across EST and EDT", () => {
   assert.equal(slotFor(new Date(Date.UTC(2026, 10, 14, 14, 35))), null); // Saturday
   assert.equal(scheduledDate({ scheduledTime: 1e9 }).getUTCFullYear(), 2001); // seconds
 });
+
+import { requestedSymbols, MAX_PER_REQUEST } from "../../worker/src/index.js";
+
+test("?s= serves only allow-listed symbols, at most MAX_PER_REQUEST, and names the rest", () => {
+  const many = Array.from({ length: 20 }, (_, i) => `S${i}`);
+  const env = { SYMBOLS: many.join(",") };
+  const r = requestedSymbols(env, "https://w/live?s=S1,EVIL,S2,S1");
+  assert.deepEqual(r.symbols, ["S1", "S2"]);
+  assert.deepEqual(r.refused, ["EVIL"]);
+  const big = requestedSymbols(env, "https://w/live?s=" + many.join(","));
+  assert.equal(big.symbols.length, MAX_PER_REQUEST);
+  assert.deepEqual(big.refused, many.slice(MAX_PER_REQUEST));
+  assert.equal(requestedSymbols(env, "https://w/live").symbols.length, MAX_PER_REQUEST); // old pages
+});
+
+test("serveLive caches per batch and reports refused symbols in errors", async () => {
+  let calls = 0;
+  const fake = async () => { calls++; return new Response(JSON.stringify({ chart: { result: [chart("X", T0, [1, 2])] } })); };
+  const env = { SYMBOLS: "AA,BB,CC" };
+  const a = await (await serveLive(env, fake, "https://w/live?s=AA,BB,ZZ")).json();
+  assert.deepEqual(Object.keys(a.quotes).sort(), ["AA", "BB"]);
+  assert.ok(a.errors.some((e) => e.symbol === "ZZ" && /allow-listed/.test(e.detail)));
+  await serveLive(env, fake, "https://w/live?s=AA,BB,ZZ");   // same batch: cached
+  assert.equal(calls, 2);
+  await serveLive(env, fake, "https://w/live?s=CC");          // different batch: fetched
+  assert.equal(calls, 3);
+});
+
+test("outbound request budget stops fallbacks instead of exceeding the plan limit", async () => {
+  let calls = 0;
+  const down = async () => { calls++; return new Response("busy", { status: 503 }); };
+  const p = await buildLive(["A", "B", "C"], "t", down, {}, 4);
+  assert.equal(calls, 4);                       // 3 primaries + 1 fallback, then stop
+  assert.equal(p.errors.length, 3);
+  assert.ok(p.errors.some((e) => /budget spent/.test(e.detail)));
+});

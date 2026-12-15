@@ -29,9 +29,11 @@ export function nyDate(epochSeconds) {
 }
 
 /** One symbol's chart, trying both Yahoo hosts; errors carry status + opening bytes. */
-export async function fetchChart(sym, fetchImpl = fetch, extra = {}) {
+export async function fetchChart(sym, fetchImpl = fetch, extra = {}, budget = null) {
   const tried = [];
   for (const host of ["query1", "query2"]) {
+    if (budget && budget.left <= 0) { tried.push(`${host}: outbound request budget spent`); break; }
+    if (budget) budget.left -= 1;
     try {
       const resp = await fetchImpl(chartUrl(host, sym), {
         headers: { "User-Agent": UA, Accept: "application/json" }, ...extra,
@@ -70,11 +72,16 @@ export function parseChart(res) {
   };
 }
 
-export async function buildLive(symbols, source, fetchImpl = fetch, extra = {}) {
+/**
+ * `maxRequests` caps outbound fetches for the whole call (Cloudflare's free plan allows
+ * 50 subrequests per invocation); null means no cap, as under Node in the build.
+ */
+export async function buildLive(symbols, source, fetchImpl = fetch, extra = {}, maxRequests = null) {
   const quotes = {}, errors = [];
+  const budget = maxRequests == null ? null : { left: maxRequests };
   await Promise.all(symbols.map(async (sym) => {
     try {
-      quotes[sym] = parseChart(await fetchChart(sym, fetchImpl, extra));
+      quotes[sym] = parseChart(await fetchChart(sym, fetchImpl, extra, budget));
     } catch (e) {
       errors.push({ symbol: sym, detail: String(e.message || e).slice(0, 300) });
     }

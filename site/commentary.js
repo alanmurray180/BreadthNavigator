@@ -175,7 +175,11 @@ const BNC = (() => {
    */
   function compose({ hist, pairs, settings, quotes, nowEpoch, marketOpen }) {
     const all = pairs.map((pr) => analysePair(hist, pr, quotes, settings, nowEpoch, marketOpen)).filter((a) => a.long);
-    const prim = all.filter((a) => !a.pair.duplicate_of);
+    // Like is compared with like: index counts use the "Indices" group only; any other
+    // group (the S&P 500 sectors) gets its own lines below.
+    const isIdx = (a) => !a.pair.group || a.pair.group === "Indices";
+    const prim = all.filter((a) => !a.pair.duplicate_of && isIdx(a));
+    const secs = all.filter((a) => !a.pair.duplicate_of && !isIdx(a));
     const out = { headline: "", today: [], longer: [], notes: [] };
     if (!prim.length) { out.headline = "Not enough history to comment."; return out; }
     const lead = prim[0], N = prim.length;
@@ -225,6 +229,24 @@ const BNC = (() => {
       for (const a of prim) for (const s of a.stale || []) {
         out.notes.push(`${s.sym} last traded ${s.mins} min ago, so the ${a.pair.name} intraday spread may lag.`);
       }
+      const secStale = secs.flatMap((a) => (a.stale || []).map((s) => s.sym));
+      if (secStale.length) out.notes.push(`Thinly traded sector legs (${secStale.join(", ")}) last traded over ${STALE_MIN} min ago; those sector spreads may lag.`);
+
+      const secDay = secs.filter((a) => a.today && a.today.session === (lead.today || withDay[0].today).session);
+      if (secDay.length >= 3) {
+        const byS = secDay.slice().sort((a, b) => a.today.spread - b.today.spread);
+        const nEq = byS.filter((a) => a.today.spread <= -FLAT_BP).length, nCap = byS.filter((a) => a.today.spread >= FLAT_BP).length;
+        const lead2 = (xs) => xs.map((a) => `${a.pair.name} ${bp(a.today.spread)}`).join(", ");
+        const eqTop = byS.filter((a) => a.today.spread <= -FLAT_BP).slice(0, 2);
+        const capTop = byS.filter((a) => a.today.spread >= FLAT_BP).reverse().slice(0, 2);
+        let line = nEq >= nCap
+          ? `Within S&P 500 sectors equal-weight led in ${nEq} of ${secDay.length}`
+          : `Within S&P 500 sectors cap-weight led in ${nCap} of ${secDay.length}`;
+        const parts = [];
+        if (eqTop.length) parts.push(`breadth strongest in ${lead2(eqTop)}`);
+        if (capTop.length) parts.push(`mega-caps furthest ahead in ${lead2(capTop)}`);
+        out.today.push(line + (parts.length ? `: ${parts.join("; ")}.` : "."));
+      }
     } else {
       out.today.push("No intraday bars yet.");
     }
@@ -255,6 +277,16 @@ const BNC = (() => {
       out.longer.push(`Return from holding ${lead.pair.cap} rather than ${lead.pair.equal}: ${pp(lp["1M"].spread)} over 1 month, ` +
         `${pp(lp["YTD"].spread)} year to date, ${pp(lp["1Y"].spread)} over 1 year (negative = cap-weighting cost money). ` +
         `Over 1 year cap-weighting has added value in ${paid.length} of ${y1.length} indices.`);
+    }
+
+    const sec1y = secs.filter((a) => fin(a.long.pr["1Y"].spread)).sort((a, b) => b.long.pr["1Y"].spread - a.long.pr["1Y"].spread);
+    if (sec1y.length >= 3) {
+      const up = sec1y.filter((a) => a.long.pr["1Y"].spread > 0).length;
+      const top = sec1y[0], bot = sec1y[sec1y.length - 1];
+      let line = `Within S&P 500 sectors over 1 year, cap-weight has beaten equal-weight in ${up} of ${sec1y.length}.`;
+      if (top.long.pr["1Y"].spread > 0) line += ` Concentration has paid most in ${top.pair.name} (${pp(top.long.pr["1Y"].spread)})`;
+      if (bot.long.pr["1Y"].spread < 0) line += `${top.long.pr["1Y"].spread > 0 ? ";" : ""} breadth has paid most in ${bot.pair.name} (${pp(bot.long.pr["1Y"].spread)})`;
+      out.longer.push(line.endsWith(".") ? line : line + ".");
     }
 
     // ----- headline -----

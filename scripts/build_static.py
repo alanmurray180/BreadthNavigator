@@ -44,12 +44,19 @@ def _num(x, dp=4):
     return None if x is None or (isinstance(x, float) and math.isnan(x)) else round(float(x), dp)
 
 
+CLOSE_TAIL = 30  # raw closes are only needed for "prior close" on recent sessions
+
+
 def history_payload(daily: pd.DataFrame, symbols: list[str]) -> dict:
+    """Adjusted closes in full; raw closes only for the last CLOSE_TAIL sessions (null
+    before), which is all the page uses them for and keeps the page small."""
     daily = daily.sort_index()
+    n = len(daily)
     return {
         "dates": [d.strftime("%Y-%m-%d") for d in daily.index],
         "adj": {s: [_num(v) for v in daily[("adj_close", s)]] for s in symbols},
-        "close": {s: [_num(v) for v in daily[("close", s)]] for s in symbols},
+        "close": {s: [None if i < n - CLOSE_TAIL else _num(v)
+                      for i, v in enumerate(daily[("close", s)])] for s in symbols},
     }
 
 
@@ -80,7 +87,7 @@ def build_payload(cfg, daily: pd.DataFrame, live: dict | None, provider: str) ->
         "settings": {"rolling_window": s.rolling_window, "zscore_lookback": s.zscore_lookback,
                      "poll_seconds": s.refresh_seconds},
         "pairs": [{"id": p.id, "name": p.name, "cap": p.cap, "equal": p.equal, "notes": p.notes,
-                   "duplicate_of": p.duplicate_of} for p in pairs],
+                   "duplicate_of": p.duplicate_of, "group": p.group} for p in pairs],
         "history": history_payload(daily, symbols) if pairs else {"dates": [], "adj": {}, "close": {}},
         "live": live,
     }
