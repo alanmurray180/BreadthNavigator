@@ -87,7 +87,8 @@ def build_payload(cfg, daily: pd.DataFrame, live: dict | None, provider: str) ->
         "settings": {"rolling_window": s.rolling_window, "zscore_lookback": s.zscore_lookback,
                      "poll_seconds": s.refresh_seconds},
         "pairs": [{"id": p.id, "name": p.name, "cap": p.cap, "equal": p.equal, "notes": p.notes,
-                   "duplicate_of": p.duplicate_of, "group": p.group} for p in pairs],
+                   "duplicate_of": p.duplicate_of, "group": p.group, "short": p.short or p.name}
+                  for p in pairs],
         "history": history_payload(daily, symbols) if pairs else {"dates": [], "adj": {}, "close": {}},
         "live": live,
     }

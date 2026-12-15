@@ -137,3 +137,36 @@ test("compose: sectors get their own lines and stay out of the index counts", ()
   assert.ok(r.longer.some((x) => /^Within S&P 500 sectors over 1 year, cap-weight has beaten equal-weight in \d of 3\./.test(x)), r.longer.join("|"));
   assert.match(r.longer[2], /added value in \d of 2 indices/);
 });
+
+test("spreadSigma is the sample std of k-session spreads", () => {
+  // cap +1% every day, equal alternates +0% / +2% -> 1-day spreads alternate +1% / -1%
+  const n = 61, cap = [100], eq = [100];
+  for (let i = 1; i < n; i++) { cap.push(cap[i - 1] * 1.01); eq.push(eq[i - 1] * (i % 2 ? 1 : 1.02)); }
+  const p = { dates: Array.from({ length: n }, (_, i) => String(i).padStart(10, "0")), cap, equal: eq };
+  const v = []; for (let i = 1; i < n; i++) v.push((cap[i] / cap[i - 1] - 1) - (eq[i] / eq[i - 1] - 1));
+  const m = v.reduce((a, b) => a + b, 0) / v.length;
+  const sd = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1));
+  assert.ok(Math.abs(BN.spreadSigma(p, 1) - sd) < 1e-12);
+  assert.ok(Number.isNaN(BN.spreadSigma({ dates: ["a", "b"], cap: [1, 2], equal: [1, 2] }, 1)));
+});
+
+test("sectorHeat: S&P 500 reference first, sectors after, values match the table, shades follow z", () => {
+  const SEC = ["Tech", "Fin"].map((n, k) => ({ id: "s" + k, name: n, short: n.slice(0, 2), cap: n + "C", equal: n + "E", group: "S&P 500 sectors" }));
+  const SPX = { id: "spx500", name: "S&P 500", cap: "SPY", equal: "RSP" };
+  const pairs = [PAIRS[0], SPX].concat(SEC);
+  const hist = makeHist(pairs, 700, 9);
+  const quotes = quotesFor(hist, { AC: [0, 0], AE: [0, 0], SPY: [0, 0.001], RSP: [0, 0.0005],
+    TechC: [0, 0.10], TechE: [0, 0], FinC: [0, 0], FinE: [0, 0.0001] });
+  const hm = BNC.sectorHeat({ hist, pairs, quotes, nowEpoch: T0 + 600 });
+  assert.deepEqual(hm.rows.map((r) => r.id), ["spx500", "s0", "s1"]);
+  assert.equal(hm.cols[0].label, "Today");
+  assert.deepEqual(hm.cols.map((c) => c.unit), ["bp", "pp", "pp", "pp", "pp", "pp"]);
+  const snap = BN.snapshot(hist, SEC[0], quotes, 21, 252);
+  assert.ok(Math.abs(hm.rows[1].cells[0].value - snap.today_spread) < 1e-12);
+  assert.ok(Math.abs(hm.rows[1].cells[2].value - snap.spread_1M) < 1e-12);
+  assert.equal(hm.rows[1].cells[0].shade, 3);                 // +10% day: far beyond 2.5σ, concentration
+  assert.equal(hm.rows[2].cells[0].shade, 0);                 // −1 bp: normal
+  const prev = BNC.sectorHeat({ hist, pairs, quotes, nowEpoch: Date.UTC(2026, 10, 6, 10) / 1000 });
+  assert.equal(prev.cols[0].label, "5 Nov");
+  assert.equal(BNC.sectorHeat({ hist, pairs: PAIRS, quotes, nowEpoch: T0 }), null);  // no sectors configured
+});
